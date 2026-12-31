@@ -1,4 +1,8 @@
-# Fixing a Creality CFS that won't work after moving printers (firmware downgrade)
+# Fixing a Creality CFS that won't work after moving printers (firmware crossflash)
+
+> **Also known as / search terms:** Creality CFS firmware fix · CFS firmware downgrade ·
+> CFS firmware swap/crossflash · CFS Nano / Mini / Lite / CFS-C won't enable on another printer ·
+> CFS stuck after being used on a V3 Neo · "box nano not enable".
 
 **Problem it solves:** A CFS unit (CFS Nano, Mini, Lite or CFS-C) that was used on a printer
 running newer firmware — e.g. an **Ender-3 V3 Neo (F033)** — gets its box firmware
