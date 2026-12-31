@@ -12,7 +12,7 @@ the screen never brings the CFS up, and `klippy.log` spams `box nano not enable`
 
 This is **not** a lock or serial pairing. It's a firmware **version mismatch** — the box app
 is newer than the host knows how to drive. The bootloader is the same across versions, so it's
-fully recoverable by flashing the printer's own (lower) CFS firmware back onto the box.
+fully recoverable by flashing the printer's own CFS firmware onto the box.
 
 ---
 
@@ -24,7 +24,94 @@ fully recoverable by flashing the printer's own (lower) CFS firmware back onto t
 | `/tmp/.can_mcu_version` shows the box on a **higher** `cfsN_III_000` than `/usr/share/klipper/fw/<family>/version.json` | Version mismatch → **downgrade** needed (this guide) |
 | The box loads/works on its old printer but not the new one | Same mismatch — the old printer matches the box, the new one doesn't |
 | CFS completely absent from `/tmp/.can_mcu_version`, CAN bus errors, nothing on `can0` | Wiring / power / termination issue — **not** this guide |
-| `mcu_util_can … -f` run by hand returns `send msg timeout` | Normal — the box only accepts a flash in the boot window; use the reboot method below |
+| `mcu_util_can … -f` run by hand returns `send msg timeout` | Normal — the box only accepts a flash in the boot window; use the reboot method |
+
+---
+
+## Quick fix (the one-shot script)
+
+**Want it done fast? Use this. Prefer to understand each step or do it by hand? [Skip to the manual steps](#the-fix-manual-steps).**
+
+You need root/SSH on the printer first (screen: **Settings → Root account → turn it ON**, then
+`ssh root@<printer-ip>` with the password shown there).
+
+Save this on the printer as `cfs_fw.sh` and `chmod +x cfs_fw.sh`. It does backup → force → reboot
+in one step, then verify → revert in a second step after the reboot:
+
+```sh
+#!/bin/sh
+# cfs_fw.sh - force a Creality CFS box to the firmware this printer bundles.
+# Run on the printer as root. Two steps, with a reboot between.
+#
+#   ./cfs_fw.sh set   <family> <boot_ver> <app_ver>   # back up, set force flag, reboot
+#   ./cfs_fw.sh check <family>                         # after reboot: verify + revert
+#
+# <family> = folder in /usr/share/klipper/fw/ : cfsnano | cfsmini | cfslite | cfs
+#
+# Example (CFS Nano -> 1.5.4):
+#   ./cfs_fw.sh set cfsnano cfs4_015_G31 cfs4_154_000   # reboots; box flashes at boot
+#   ./cfs_fw.sh check cfsnano                           # run after it comes back up
+
+FWROOT=/usr/share/klipper/fw
+BK=/mnt/UDISK/cfs_backup
+
+key_for() {
+  case "$1" in
+    cfsnano) echo CFSNano ;;
+    cfsmini) echo CFSMini ;;
+    cfslite) echo CFSLite ;;
+    cfs)     echo CFSs ;;
+    *)       echo "" ;;
+  esac
+}
+
+fam="$2"; dir="$FWROOT/$fam"; key=$(key_for "$fam")
+
+case "$1" in
+  set)
+    boot="$3"; app="$4"
+    [ -d "$dir" ] || { echo "No such fw dir: $dir"; exit 1; }
+    [ -n "$key" ] || { echo "Unknown family: $fam"; exit 1; }
+    [ -n "$boot" ] && [ -n "$app" ] || { echo "Usage: $0 set <family> <boot_ver> <app_ver>"; exit 1; }
+    mkdir -p "$BK"
+    cp -a "$dir" "$BK/" 2>/dev/null
+    cp -a /tmp/.can_mcu_version "$BK/can_mcu_version.before" 2>/dev/null
+    cat > "$dir/version.json" <<EOF
+{
+  "$key":[
+    {
+      "boot_ver":"$boot",
+      "app_ver":"$app",
+      "force_update": true
+    }
+  ]
+}
+EOF
+    echo "Wrote force version.json:"; cat "$dir/version.json"
+    echo "Backup in $BK/$fam. Rebooting in 5s to flash at boot..."
+    sleep 5; reboot
+    ;;
+  check)
+    [ -n "$key" ] || { echo "Unknown family: $fam"; exit 1; }
+    echo "=== box now reports ==="; cat /tmp/.can_mcu_version; echo
+    echo "=== reverting version.json from backup ==="
+    if [ -f "$BK/$fam/version.json" ]; then
+      cp -a "$BK/$fam/version.json" "$dir/version.json"; cat "$dir/version.json"
+    else
+      echo "No backup at $BK/$fam/version.json - remove the force_update line by hand."
+    fi
+    ;;
+  *)
+    echo "Usage:"
+    echo "  $0 set   <family> <boot_ver> <app_ver>   # back up, force, reboot"
+    echo "  $0 check <family>                        # after reboot: verify + revert"
+    ;;
+esac
+```
+
+Find your `<boot_ver>`/`<app_ver>` from `cat /usr/share/klipper/fw/<family>/version.json`
+(the version **this printer** ships — that's what the box will end up on). After `check` shows the
+box on the target version, load filament to confirm it works.
 
 ---
 
@@ -40,7 +127,7 @@ CFS box app firmware is named `cfsN_0XX_GYY-cfsN_III_000` and shows in the UI/lo
 | CFS Nano  | `cfs4` | `cfs4_154_000` | 1.5.4 |
 
 The **bootloader** tag (e.g. `cfs4_015_G31`) is shared across app versions — that's why a
-downgrade is safe.
+crossflash is safe.
 
 **Why it happens:** the Neo (F033) bundles a newer CFS app and **force-flashes** any attached
 box (`cmd_iap --compare 0`). The target printer's updater is upgrade-only, so it won't pull the
@@ -48,11 +135,11 @@ box back down on its own. Result: box too new → host can't bring it up.
 
 ---
 
-## The fix
+## The fix (manual steps)
 
-Force the target printer to flash **its own** (lower) bundled CFS firmware onto the box, using
-the printer's boot-time updater. The key trick is the `force_update` flag in the firmware's
-`version.json`, plus a reboot — the box is only flashable in the **boot window** (it comes up in
+The quick script above automates exactly these steps — here they are if you'd rather do it by
+hand or understand what's happening. The key trick is the `force_update` flag in the firmware's
+`version.json`, plus a reboot: the box is only flashable in the **boot window** (it comes up in
 `mode: boot`), which is why a manual flash from a running shell fails with `send msg timeout`.
 
 ### 0. Prerequisites
@@ -153,7 +240,7 @@ guard. The catch: **a printer can only flash firmware it actually has** in
 `/usr/share/klipper/fw/<family>/`. So to push a box to a *higher* version:
 
 - **Easiest:** put the box on a printer whose firmware already bundles the higher version, enable
-  root there, and follow steps 3–9 (the box will match-up to that printer's bundle), **or**
+  root there, and follow the steps (the box will match-up to that printer's bundle), **or**
 - **Manual:** drop the higher `cfsN_0YY_GZZ-cfsN_III_000.bin` into the family folder and
   **delete the old one** (the updater insists on exactly one `.bin` per board — it logs
   `we should keep only one firmware file for <board>!` otherwise), set `app_ver` in
@@ -161,87 +248,6 @@ guard. The catch: **a printer can only flash firmware it actually has** in
 
 The flasher matches the box by its hardware/bootloader prefix and writes whatever single `.bin`
 is in the folder — so the `.bin` present and the `app_ver` you set must agree.
-
----
-
-## One-shot script
-
-Save this on the printer as `cfs_fw.sh` (`chmod +x cfs_fw.sh`). It does backup → force → reboot
-in one step, then verify → revert in a second step after the reboot:
-
-```sh
-#!/bin/sh
-# cfs_fw.sh - force a Creality CFS box to the firmware this printer bundles.
-# Run on the printer as root. Two steps, with a reboot between.
-#
-#   ./cfs_fw.sh set   <family> <boot_ver> <app_ver>   # back up, set force flag, reboot
-#   ./cfs_fw.sh check <family>                         # after reboot: verify + revert
-#
-# <family> = folder in /usr/share/klipper/fw/ : cfsnano | cfsmini | cfslite | cfs
-#
-# Example (CFS Nano -> 1.5.4):
-#   ./cfs_fw.sh set cfsnano cfs4_015_G31 cfs4_154_000   # reboots; box flashes at boot
-#   ./cfs_fw.sh check cfsnano                           # run after it comes back up
-
-FWROOT=/usr/share/klipper/fw
-BK=/mnt/UDISK/cfs_backup
-
-key_for() {
-  case "$1" in
-    cfsnano) echo CFSNano ;;
-    cfsmini) echo CFSMini ;;
-    cfslite) echo CFSLite ;;
-    cfs)     echo CFSs ;;
-    *)       echo "" ;;
-  esac
-}
-
-fam="$2"; dir="$FWROOT/$fam"; key=$(key_for "$fam")
-
-case "$1" in
-  set)
-    boot="$3"; app="$4"
-    [ -d "$dir" ] || { echo "No such fw dir: $dir"; exit 1; }
-    [ -n "$key" ] || { echo "Unknown family: $fam"; exit 1; }
-    [ -n "$boot" ] && [ -n "$app" ] || { echo "Usage: $0 set <family> <boot_ver> <app_ver>"; exit 1; }
-    mkdir -p "$BK"
-    cp -a "$dir" "$BK/" 2>/dev/null
-    cp -a /tmp/.can_mcu_version "$BK/can_mcu_version.before" 2>/dev/null
-    cat > "$dir/version.json" <<EOF
-{
-  "$key":[
-    {
-      "boot_ver":"$boot",
-      "app_ver":"$app",
-      "force_update": true
-    }
-  ]
-}
-EOF
-    echo "Wrote force version.json:"; cat "$dir/version.json"
-    echo "Backup in $BK/$fam. Rebooting in 5s to flash at boot..."
-    sleep 5; reboot
-    ;;
-  check)
-    [ -n "$key" ] || { echo "Unknown family: $fam"; exit 1; }
-    echo "=== box now reports ==="; cat /tmp/.can_mcu_version; echo
-    echo "=== reverting version.json from backup ==="
-    if [ -f "$BK/$fam/version.json" ]; then
-      cp -a "$BK/$fam/version.json" "$dir/version.json"; cat "$dir/version.json"
-    else
-      echo "No backup at $BK/$fam/version.json - remove the force_update line by hand."
-    fi
-    ;;
-  *)
-    echo "Usage:"
-    echo "  $0 set   <family> <boot_ver> <app_ver>   # back up, force, reboot"
-    echo "  $0 check <family>                        # after reboot: verify + revert"
-    ;;
-esac
-```
-
-Find your `<boot_ver>`/`<app_ver>` from `cat /usr/share/klipper/fw/<family>/version.json`
-(the version **this printer** ships — that's what the box will end up on).
 
 ---
 
