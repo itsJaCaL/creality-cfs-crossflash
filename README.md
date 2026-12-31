@@ -1,8 +1,14 @@
-# Fixing a Creality CFS that won't work after moving printers (firmware crossflash)
+# Creality CFS Nano won't work on another printer? CFS firmware crossflash fix (Nano / Mini / Lite / CFS-C)
 
-> **Also known as / search terms:** Creality CFS firmware fix · CFS firmware downgrade ·
-> CFS firmware swap/crossflash · CFS Nano / Mini / Lite / CFS-C won't enable on another printer ·
-> CFS stuck after being used on a V3 Neo · "box nano not enable".
+Fix a **Creality CFS Nano** (or Mini / Lite / CFS-C) that **won't enable after moving it between
+printers** — most commonly a **CFS Nano that was used on an Ender-3 V3 Neo** and now **won't work
+on a SparkX i7** or other Creality printer. It's a firmware **version mismatch, not a lock** — this
+crossflashes the box to a firmware version the printer supports.
+
+> **Search terms / also known as:** Ender-3 V3 Neo CFS Nano won't work on i7 · CFS Nano stuck /
+> "locked" after a Neo · CFS Nano firmware too high / too new · how to downgrade CFS Nano firmware ·
+> CFS firmware swap / crossflash between printers · CFS Nano / Mini / Lite / CFS-C won't enable on
+> another printer · `box nano not enable` · Creality CFS firmware fix.
 
 **Problem it solves:** A CFS unit (CFS Nano, Mini, Lite or CFS-C) that was used on a printer
 running newer firmware — e.g. an **Ender-3 V3 Neo (F033)** — gets its box firmware
@@ -112,6 +118,38 @@ esac
 Find your `<boot_ver>`/`<app_ver>` from `cat /usr/share/klipper/fw/<family>/version.json`
 (the version **this printer** ships — that's what the box will end up on). After `check` shows the
 box on the target version, load filament to confirm it works.
+
+---
+
+## FAQ
+
+**Why won't my CFS Nano work on my i7 (or another Creality printer)?**
+Its firmware is almost certainly newer than that printer supports — common after the Nano was used
+on an **Ender-3 V3 Neo**, which force-updates the box to a higher version. The printer sees a box
+it can't drive and leaves it disabled.
+
+**Is the CFS Nano firmware-locked or paired to the Neo?**
+No. The bootloader is the same across versions — it's just a version mismatch, and it's fully
+reversible. Nothing is serial-locked or paired.
+
+**How do I downgrade CFS Nano firmware?**
+Force the printer to flash its own bundled (lower) version at boot — the
+[quick script](#quick-fix-the-one-shot-script) or the [manual steps](#the-fix-manual-steps).
+
+**My CFS shows "box nano not enable" — how do I fix it?**
+That log line means the box firmware is too new for the host. Crossflash the box to the printer's
+version (this guide) and it'll enable.
+
+**Can I move a CFS Nano between Creality printers?**
+Yes — as long as their firmware versions match. If they don't, crossflash the box to the target
+printer's version first.
+
+**Does this work for CFS Mini / Lite / CFS-C as well?**
+Yes. Same method — just use the matching firmware folder (`cfsmini` / `cfslite` / `cfs`).
+
+**Will I brick the CFS Nano?**
+Very unlikely — the bootloader is shared and untouched, and a failed flash just retries at the next
+boot. Keep the backup until a load succeeds.
 
 ---
 
