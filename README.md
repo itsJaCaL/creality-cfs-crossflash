@@ -5,11 +5,6 @@ printers** — most commonly a **CFS Nano that was used on an Ender-3 V3 Neo** a
 on a SparkX i7** or other Creality printer. It's a firmware **version mismatch, not a lock** — this
 crossflashes the box to a firmware version the printer supports.
 
-> **Search terms / also known as:** Ender-3 V3 Neo CFS Nano won't work on i7 · CFS Nano stuck /
-> "locked" after a Neo · CFS Nano firmware too high / too new · how to downgrade CFS Nano firmware ·
-> CFS firmware swap / crossflash between printers · CFS Nano / Mini / Lite / CFS-C won't enable on
-> another printer · `box nano not enable` · Creality CFS firmware fix.
-
 **Problem it solves:** A CFS unit (CFS Nano, Mini, Lite or CFS-C) that was used on a printer
 running newer firmware — e.g. an **Ender-3 V3 Neo (F033)** — gets its box firmware
 force-upgraded. Move that CFS to a printer that ships **older** CFS firmware — e.g. a
@@ -286,6 +281,18 @@ guard. The catch: **a printer can only flash firmware it actually has** in
 
 The flasher matches the box by its hardware/bootloader prefix and writes whatever single `.bin`
 is in the folder — so the `.bin` present and the `app_ver` you set must agree.
+
+---
+
+<details>
+<summary>Search terms / also known as</summary>
+
+Ender-3 V3 Neo CFS Nano won't work on i7 · CFS Nano stuck or "locked" after a Neo · CFS Nano
+firmware too high / too new · how to downgrade CFS Nano firmware · CFS firmware swap / crossflash
+between printers · CFS Nano / Mini / Lite / CFS-C won't enable on another printer · box nano not
+enable · Creality CFS firmware fix · move a CFS between Creality printers.
+
+</details>
 
 ---
 
